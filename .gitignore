@@ -1,0 +1,24 @@
+# SurRoL simulator (separate repo, 688MB)
+SurRoL/
+
+# Model weights (large binaries)
+*.pt
+models/
+
+# YOLOv8 training artifacts (binary images)
+runs/surrol_yolov8_instrument/
+
+# Generated cache (reproducible from scripts)
+runs/_img_cache.json
+
+# Temp/lock files
+AI_tech/~$*
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# macOS
+.DS_Store
