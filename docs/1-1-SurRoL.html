@@ -1,0 +1,1625 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>1-1. SurRoL 시뮬레이터 아키텍처</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface2: #334155;
+    --border: #475569;
+    --text: #e2e8f0;
+    --text-dim: #94a3b8;
+    --accent: #38bdf8;
+    --accent2: #818cf8;
+    --green: #4ade80;
+    --orange: #fb923c;
+    --pink: #f472b6;
+    --yellow: #fbbf24;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.7;
+    padding: 2rem;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: 2rem;
+    font-weight: 800;
+    margin-bottom: 0.5rem;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle {
+    color: var(--text-dim);
+    font-size: 1rem;
+    margin-bottom: 2rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1rem;
+  }
+  h2 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--accent);
+    margin: 2.5rem 0 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  h2::before {
+    content: '';
+    display: inline-block;
+    width: 4px;
+    height: 1.4rem;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+  h3 {
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--accent2);
+    margin: 1.5rem 0 0.5rem;
+  }
+  p { margin-bottom: 1rem; color: var(--text); }
+  .dim { color: var(--text-dim); }
+
+  /* Card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin: 1rem 0;
+  }
+
+  /* Architecture SVG container */
+  .arch-container {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin: 1.5rem 0;
+    overflow-x: auto;
+  }
+  .arch-container svg {
+    display: block;
+    margin: 0 auto;
+  }
+
+  /* Info grid */
+  .info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 1rem;
+    margin: 1rem 0;
+  }
+  .info-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.2rem;
+  }
+  .info-item .label {
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+    margin-bottom: 0.3rem;
+  }
+  .info-item .value {
+    font-size: 1.1rem;
+    font-weight: 600;
+  }
+
+  /* Table */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    font-size: 0.9rem;
+  }
+  th {
+    background: var(--surface2);
+    color: var(--accent);
+    padding: 0.7rem 1rem;
+    text-align: left;
+    font-weight: 600;
+    border-bottom: 2px solid var(--border);
+  }
+  td {
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+  }
+  tr:hover td { background: rgba(56, 189, 248, 0.05); }
+
+  code {
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    background: var(--surface2);
+    padding: 0.15em 0.4em;
+    border-radius: 4px;
+    font-size: 0.85em;
+    color: var(--green);
+  }
+  .code-block {
+    background: #0c1222;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.2rem;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+    line-height: 1.6;
+    overflow-x: auto;
+    color: var(--text-dim);
+    margin: 1rem 0;
+  }
+  .code-block .kw { color: var(--accent2); }
+  .code-block .cls { color: var(--yellow); }
+  .code-block .fn { color: var(--green); }
+  .code-block .cm { color: #64748b; }
+  .code-block .str { color: var(--orange); }
+
+  /* Callout */
+  .callout {
+    border-left: 4px solid var(--accent);
+    background: rgba(56, 189, 248, 0.08);
+    padding: 1rem 1.2rem;
+    border-radius: 0 8px 8px 0;
+    margin: 1rem 0;
+  }
+  .callout.warn {
+    border-left-color: var(--orange);
+    background: rgba(251, 146, 60, 0.08);
+  }
+  .callout-title {
+    font-weight: 700;
+    margin-bottom: 0.3rem;
+    font-size: 0.9rem;
+  }
+
+  /* Legend */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin: 0.5rem 0 1rem;
+    font-size: 0.8rem;
+    color: var(--text-dim);
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .legend-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+  }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    body { padding: 1rem; }
+    h1 { font-size: 1.5rem; }
+  }
+</style>
+</head>
+<body>
+
+<h1>1-1. SurRoL 시뮬레이터</h1>
+<p class="subtitle">STARK Physical AI Feasibility Study &mdash; 수술 로봇 시뮬레이션 환경의 구조와 역할</p>
+
+<!-- ============================================================ -->
+<h2>SurRoL이란?</h2>
+
+<p>
+  <strong>SurRoL</strong>(Surgical Robot Learning)은 존스홉킨스 대학에서 개발한
+  <strong>수술 로봇 강화학습 시뮬레이터</strong>입니다.
+  Intuitive Surgical의 <strong>da Vinci 로봇</strong>을 물리엔진(PyBullet) 위에 디지털 트윈으로 재현하고,
+  OpenAI Gym 인터페이스를 제공해 AI 정책을 학습·평가할 수 있게 합니다.
+</p>
+
+<div class="callout">
+  <div class="callout-title">STARK와의 관계</div>
+  SurRoL은 da Vinci(dVRK) 기반이지만, 수술 로봇의 기본 구조(PSM + ECM + RCM 구속 조건)는
+  STARK와 동일한 패턴입니다. 따라서 <strong>AI 알고리즘의 실시간 성능을 검증하는 테스트베드</strong>로
+  활용 가능합니다. 기구 파라미터만 교체하면 STARK 맞춤 시뮬레이터로 전환할 수 있습니다.
+</div>
+
+<div class="info-grid">
+  <div class="info-item">
+    <div class="label">출처</div>
+    <div class="value">Johns Hopkins (Jiaqi Xu et al.)</div>
+  </div>
+  <div class="info-item">
+    <div class="label">물리엔진</div>
+    <div class="value">PyBullet (Bullet3)</div>
+  </div>
+  <div class="info-item">
+    <div class="label">인터페이스</div>
+    <div class="value">OpenAI Gym</div>
+  </div>
+  <div class="info-item">
+    <div class="label">로봇 모델</div>
+    <div class="value">da Vinci dVRK (PSM + ECM)</div>
+  </div>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>Level 1 Architecture &mdash; 전체 구조</h2>
+
+<p>
+  SurRoL의 큰 그림은 <strong>4개 층(Layer)</strong>으로 구성됩니다.
+  가장 아래에 물리엔진, 위에 로봇 모델, 그 위에 Gym 환경, 최상위에 AI 정책이 놓입니다.
+</p>
+
+<div class="arch-container">
+<svg viewBox="0 0 900 520" width="900" height="520" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background -->
+  <defs>
+    <linearGradient id="g1" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#818cf8" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="g2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4ade80" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="g3" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#fb923c" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f472b6" stop-opacity="0.15"/>
+      <stop offset="100%" stop-color="#fb923c" stop-opacity="0.15"/>
+    </linearGradient>
+    <marker id="arrowDown" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+      <path d="M1,1 L4,6 L7,1" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+    </marker>
+    <marker id="arrowUp" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+      <path d="M1,7 L4,2 L7,7" fill="none" stroke="#94a3b8" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <!-- Layer 4: AI / User -->
+  <rect x="40" y="20" width="820" height="90" rx="12" fill="url(#g1)" stroke="#38bdf8" stroke-width="1.5"/>
+  <text x="60" y="48" font-size="11" fill="#38bdf8" font-weight="700" letter-spacing="0.05em">LAYER 4 &mdash; AI POLICY / USER</text>
+  <rect x="70" y="58" width="160" height="40" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1"/>
+  <text x="150" y="83" text-anchor="middle" font-size="13" fill="#38bdf8" font-weight="600">Oracle Policy</text>
+  <rect x="260" y="58" width="160" height="40" rx="8" fill="#1e293b" stroke="#818cf8" stroke-width="1"/>
+  <text x="340" y="83" text-anchor="middle" font-size="13" fill="#818cf8" font-weight="600">ACT / RL Agent</text>
+  <rect x="450" y="58" width="160" height="40" rx="8" fill="#1e293b" stroke="#818cf8" stroke-width="1"/>
+  <text x="530" y="83" text-anchor="middle" font-size="13" fill="#818cf8" font-weight="600">CBF Safety Filter</text>
+  <rect x="640" y="58" width="180" height="40" rx="8" fill="#1e293b" stroke="#818cf8" stroke-width="1"/>
+  <text x="730" y="83" text-anchor="middle" font-size="13" fill="#818cf8" font-weight="600">YOLOv8 / SAM2</text>
+
+  <!-- Arrow: Layer 4 ↔ Layer 3 -->
+  <line x1="350" y1="110" x2="350" y2="140" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="365" y="130" font-size="10" fill="#94a3b8">action</text>
+  <line x1="550" y1="110" x2="550" y2="140" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="565" y="130" font-size="10" fill="#94a3b8">obs, reward</text>
+
+  <!-- Layer 3: Gym Environment -->
+  <rect x="40" y="140" width="820" height="110" rx="12" fill="url(#g2)" stroke="#4ade80" stroke-width="1.5"/>
+  <text x="60" y="168" font-size="11" fill="#4ade80" font-weight="700" letter-spacing="0.05em">LAYER 3 &mdash; GYM ENVIRONMENT (Task Layer)</text>
+
+  <rect x="70" y="180" width="140" height="50" rx="8" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+  <text x="140" y="201" text-anchor="middle" font-size="12" fill="#4ade80" font-weight="600">NeedlePick</text>
+  <text x="140" y="219" text-anchor="middle" font-size="10" fill="#94a3b8">바늘 집기</text>
+
+  <rect x="230" y="180" width="140" height="50" rx="8" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+  <text x="300" y="201" text-anchor="middle" font-size="12" fill="#4ade80" font-weight="600">PegTransfer</text>
+  <text x="300" y="219" text-anchor="middle" font-size="10" fill="#94a3b8">링 옮기기</text>
+
+  <rect x="390" y="180" width="150" height="50" rx="8" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+  <text x="465" y="201" text-anchor="middle" font-size="12" fill="#4ade80" font-weight="600">GauzeRetrieve</text>
+  <text x="465" y="219" text-anchor="middle" font-size="10" fill="#94a3b8">거즈 회수</text>
+
+  <rect x="560" y="180" width="150" height="50" rx="8" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+  <text x="635" y="201" text-anchor="middle" font-size="12" fill="#4ade80" font-weight="600">NeedleRegrasp</text>
+  <text x="635" y="219" text-anchor="middle" font-size="10" fill="#94a3b8">바늘 재파지 (양팔)</text>
+
+  <rect x="730" y="180" width="110" height="50" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4,2"/>
+  <text x="785" y="201" text-anchor="middle" font-size="12" fill="#38bdf8" font-weight="600">ECM Tasks</text>
+  <text x="785" y="219" text-anchor="middle" font-size="10" fill="#94a3b8">카메라 제어</text>
+
+  <!-- Arrow: Layer 3 ↔ Layer 2 -->
+  <line x1="350" y1="250" x2="350" y2="280" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="365" y="270" font-size="10" fill="#94a3b8">FK/IK, joint cmd</text>
+  <line x1="550" y1="250" x2="550" y2="280" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="565" y="270" font-size="10" fill="#94a3b8">joint state, pose</text>
+
+  <!-- Layer 2: Robot Models -->
+  <rect x="40" y="280" width="820" height="100" rx="12" fill="url(#g3)" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="60" y="308" font-size="11" fill="#fb923c" font-weight="700" letter-spacing="0.05em">LAYER 2 &mdash; ROBOT MODELS (dVRK Digital Twin)</text>
+
+  <rect x="100" y="320" width="200" height="45" rx="8" fill="#1e293b" stroke="#fb923c" stroke-width="1"/>
+  <text x="200" y="340" text-anchor="middle" font-size="13" fill="#fb923c" font-weight="600">PSM (Patient Side)</text>
+  <text x="200" y="356" text-anchor="middle" font-size="10" fill="#94a3b8">6-DoF + Gripper, RCM 구속</text>
+
+  <rect x="360" y="320" width="200" height="45" rx="8" fill="#1e293b" stroke="#fbbf24" stroke-width="1"/>
+  <text x="460" y="340" text-anchor="middle" font-size="13" fill="#fbbf24" font-weight="600">ECM (Endoscope)</text>
+  <text x="460" y="356" text-anchor="middle" font-size="10" fill="#94a3b8">4-DoF, 카메라 렌더링</text>
+
+  <rect x="620" y="320" width="200" height="45" rx="8" fill="#1e293b" stroke="#fb923c" stroke-width="1" stroke-dasharray="4,2"/>
+  <text x="720" y="340" text-anchor="middle" font-size="13" fill="#fb923c" font-weight="600">Objects (URDF)</text>
+  <text x="720" y="356" text-anchor="middle" font-size="10" fill="#94a3b8">바늘, 거즈, 페그 보드</text>
+
+  <!-- Arrow: Layer 2 ↔ Layer 1 -->
+  <line x1="450" y1="380" x2="450" y2="410" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4,3"/>
+  <text x="465" y="400" font-size="10" fill="#94a3b8">URDF, collision, dynamics</text>
+
+  <!-- Layer 1: Physics Engine -->
+  <rect x="40" y="410" width="820" height="90" rx="12" fill="url(#g4)" stroke="#f472b6" stroke-width="1.5"/>
+  <text x="60" y="438" font-size="11" fill="#f472b6" font-weight="700" letter-spacing="0.05em">LAYER 1 &mdash; PHYSICS ENGINE</text>
+
+  <rect x="120" y="450" width="200" height="38" rx="8" fill="#1e293b" stroke="#f472b6" stroke-width="1"/>
+  <text x="220" y="474" text-anchor="middle" font-size="13" fill="#f472b6" font-weight="600">PyBullet (Bullet3)</text>
+
+  <rect x="370" y="450" width="180" height="38" rx="8" fill="#1e293b" stroke="#f472b6" stroke-width="1"/>
+  <text x="460" y="474" text-anchor="middle" font-size="13" fill="#f472b6" font-weight="600">Rigid Body Dynamics</text>
+
+  <rect x="600" y="450" width="200" height="38" rx="8" fill="#1e293b" stroke="#f472b6" stroke-width="1"/>
+  <text x="700" y="474" text-anchor="middle" font-size="13" fill="#f472b6" font-weight="600">Collision + Rendering</text>
+</svg>
+</div>
+
+<div class="legend">
+  <div class="legend-item"><div class="legend-dot" style="background:#38bdf8"></div>AI 정책 / 비전</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#4ade80"></div>Gym Task 환경</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#fb923c"></div>로봇/오브젝트 모델</div>
+  <div class="legend-item"><div class="legend-dot" style="background:#f472b6"></div>물리 시뮬레이션</div>
+  <div class="legend-item"><div class="legend-dot" style="background:transparent; border:1.5px dashed #94a3b8"></div>선택적/확장</div>
+</div>
+
+<div class="card">
+  <h3>각 Layer의 역할</h3>
+  <table>
+    <tr><th>Layer</th><th>역할</th><th>핵심 포인트</th></tr>
+    <tr>
+      <td style="color:var(--accent)">L4 &mdash; AI Policy</td>
+      <td>환경에 action을 보내고, observation/reward를 받는 <strong>에이전트</strong></td>
+      <td>Oracle(시범 수집), ACT(학습), CBF(안전 필터), YOLOv8/SAM2(비전) 등 우리가 검증한 것들</td>
+    </tr>
+    <tr>
+      <td style="color:var(--green)">L3 &mdash; Gym Env</td>
+      <td><code>reset()</code> → <code>step(action)</code> → <code>(obs, reward, done, info)</code> 루프</td>
+      <td>Task마다 별도 클래스. 성공/실패 판정, waypoint 생성, Oracle 정책 내장</td>
+    </tr>
+    <tr>
+      <td style="color:var(--orange)">L2 &mdash; Robot Model</td>
+      <td>URDF로 정의된 로봇 기구학(FK/IK)과 관절 제어</td>
+      <td>PSM: 6-DoF + Gripper, ECM: 4-DoF 내시경. <strong>D-H 파라미터</strong>로 운동학 정의</td>
+    </tr>
+    <tr>
+      <td style="color:var(--pink)">L1 &mdash; Physics</td>
+      <td>강체 동역학, 충돌 감지, 카메라 렌더링</td>
+      <td>PyBullet이 모든 물리 연산 담당. 240Hz 시뮬레이션 스텝</td>
+    </tr>
+  </table>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>Level 2 Architecture &mdash; 클래스 계층과 데이터 흐름</h2>
+
+<p>
+  코드 레벨에서 SurRoL의 구조를 보겠습니다.
+  핵심은 <strong>클래스 상속 체인</strong>과 <strong>Gym step 루프</strong>입니다.
+</p>
+
+<div class="arch-container">
+<svg viewBox="0 0 900 600" width="900" height="600" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1,1 L7,4 L1,7" fill="none" stroke="#64748b" stroke-width="1.2"/>
+    </marker>
+    <marker id="arrG" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1,1 L7,4 L1,7" fill="none" stroke="#4ade80" stroke-width="1.2"/>
+    </marker>
+    <marker id="arrB" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1,1 L7,4 L1,7" fill="none" stroke="#38bdf8" stroke-width="1.2"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="450" y="25" text-anchor="middle" font-size="14" fill="#94a3b8" font-weight="600">Class Hierarchy + Data Flow</text>
+
+  <!-- ===== LEFT SIDE: Class Hierarchy ===== -->
+  <text x="200" y="55" text-anchor="middle" font-size="12" fill="#94a3b8" font-weight="600">CLASS INHERITANCE</text>
+
+  <!-- gym.Env -->
+  <rect x="100" y="70" width="200" height="40" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="1"/>
+  <text x="200" y="95" text-anchor="middle" font-size="12" fill="#64748b" font-weight="600">gym.Env</text>
+  <text x="310" y="95" font-size="10" fill="#64748b">(OpenAI Gym)</text>
+
+  <line x1="200" y1="110" x2="200" y2="130" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <!-- SurRoLEnv -->
+  <rect x="80" y="135" width="240" height="50" rx="8" fill="#1e293b" stroke="#f472b6" stroke-width="1.5"/>
+  <text x="200" y="157" text-anchor="middle" font-size="13" fill="#f472b6" font-weight="700">SurRoLEnv</text>
+  <text x="200" y="175" text-anchor="middle" font-size="10" fill="#94a3b8">PyBullet 연결, 카메라, render()</text>
+
+  <line x1="200" y1="185" x2="200" y2="205" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <!-- SurRoLGoalEnv -->
+  <rect x="80" y="210" width="240" height="50" rx="8" fill="#1e293b" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="200" y="232" text-anchor="middle" font-size="13" fill="#fb923c" font-weight="700">SurRoLGoalEnv</text>
+  <text x="200" y="250" text-anchor="middle" font-size="10" fill="#94a3b8">Goal-conditioned (obs, goal, achieved)</text>
+
+  <!-- Branch to PsmEnv and EcmEnv -->
+  <line x1="160" y1="260" x2="160" y2="290" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="280" y1="260" x2="280" y2="290" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <!-- PsmEnv -->
+  <rect x="50" y="295" width="220" height="50" rx="8" fill="#1e293b" stroke="#4ade80" stroke-width="1.5"/>
+  <text x="160" y="317" text-anchor="middle" font-size="13" fill="#4ade80" font-weight="700">PsmEnv</text>
+  <text x="160" y="335" text-anchor="middle" font-size="10" fill="#94a3b8">PSM1 단팔, ACTION_SIZE=5</text>
+
+  <!-- EcmEnv -->
+  <rect x="290" y="295" width="130" height="50" rx="8" fill="#1e293b" stroke="#fbbf24" stroke-width="1" stroke-dasharray="4,2"/>
+  <text x="355" y="317" text-anchor="middle" font-size="13" fill="#fbbf24" font-weight="600">EcmEnv</text>
+  <text x="355" y="335" text-anchor="middle" font-size="10" fill="#94a3b8">ECM 카메라</text>
+
+  <!-- Concrete tasks from PsmEnv -->
+  <line x1="80" y1="345" x2="80" y2="375" stroke="#64748b" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="160" y1="345" x2="160" y2="375" stroke="#64748b" stroke-width="1" marker-end="url(#arr)"/>
+  <line x1="240" y1="345" x2="240" y2="375" stroke="#64748b" stroke-width="1" marker-end="url(#arr)"/>
+
+  <rect x="20" y="380" width="120" height="36" rx="6" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+  <text x="80" y="403" text-anchor="middle" font-size="11" fill="#4ade80">NeedlePick</text>
+  <rect x="150" y="380" width="120" height="36" rx="6" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+  <text x="210" y="403" text-anchor="middle" font-size="11" fill="#4ade80">PegTransfer</text>
+  <rect x="280" y="380" width="130" height="36" rx="6" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+  <text x="345" y="403" text-anchor="middle" font-size="11" fill="#4ade80">GauzeRetrieve</text>
+
+
+  <!-- ===== RIGHT SIDE: Robot Model Hierarchy ===== -->
+  <text x="660" y="55" text-anchor="middle" font-size="12" fill="#94a3b8" font-weight="600">ROBOT MODEL</text>
+
+  <!-- Arm -->
+  <rect x="560" y="70" width="200" height="50" rx="8" fill="#1e293b" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="660" y="92" text-anchor="middle" font-size="13" fill="#fb923c" font-weight="700">Arm (base class)</text>
+  <text x="660" y="110" text-anchor="middle" font-size="10" fill="#94a3b8">URDF 로드, FK/IK, D-H params</text>
+
+  <line x1="610" y1="120" x2="610" y2="150" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+  <line x1="710" y1="120" x2="710" y2="150" stroke="#64748b" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <!-- Psm -->
+  <rect x="530" y="155" width="160" height="65" rx="8" fill="#1e293b" stroke="#fb923c" stroke-width="1.5"/>
+  <text x="610" y="178" text-anchor="middle" font-size="13" fill="#fb923c" font-weight="700">Psm</text>
+  <text x="610" y="195" text-anchor="middle" font-size="9.5" fill="#94a3b8">DoF=6 (RRPRRR)</text>
+  <text x="610" y="210" text-anchor="middle" font-size="9.5" fill="#94a3b8">EEF=link5, RCM=link13</text>
+
+  <!-- Ecm -->
+  <rect x="710" y="155" width="140" height="65" rx="8" fill="#1e293b" stroke="#fbbf24" stroke-width="1"/>
+  <text x="780" y="178" text-anchor="middle" font-size="13" fill="#fbbf24" font-weight="700">Ecm</text>
+  <text x="780" y="195" text-anchor="middle" font-size="9.5" fill="#94a3b8">DoF=4 (RRPR)</text>
+  <text x="780" y="210" text-anchor="middle" font-size="9.5" fill="#94a3b8">Camera render</text>
+
+  <!-- PSM detail -->
+  <rect x="530" y="240" width="160" height="95" rx="8" fill="#0c1222" stroke="#475569" stroke-width="1"/>
+  <text x="545" y="260" font-size="10" fill="#fb923c" font-weight="600">D-H Parameters</text>
+  <text x="545" y="278" font-size="9" fill="#94a3b8" font-family="monospace">Joint Types: R R P R R R</text>
+  <text x="545" y="293" font-size="9" fill="#94a3b8" font-family="monospace">A = [0, 0, 0, 0, 0, 0.009]</text>
+  <text x="545" y="308" font-size="9" fill="#94a3b8" font-family="monospace">D = [0, 0, -0.43, 0.42,...]</text>
+  <text x="545" y="323" font-size="9" fill="#94a3b8" font-family="monospace">Gripper: links 6,7</text>
+
+  <!-- Connection arrow: PsmEnv "has-a" Psm -->
+  <path d="M270,320 C400,320 460,200 530,190" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="6,3" marker-end="url(#arrB)"/>
+  <text x="400" y="270" font-size="10" fill="#38bdf8" font-weight="600">has-a (Psm1, Psm2)</text>
+
+
+  <!-- ===== BOTTOM: Gym Step Loop ===== -->
+  <rect x="40" y="440" width="820" height="140" rx="12" fill="rgba(56,189,248,0.05)" stroke="#38bdf8" stroke-width="1" stroke-dasharray="6,3"/>
+  <text x="450" y="465" text-anchor="middle" font-size="12" fill="#38bdf8" font-weight="700">GYM STEP LOOP</text>
+
+  <!-- Step boxes -->
+  <rect x="65" y="480" width="130" height="45" rx="8" fill="#1e293b" stroke="#f472b6" stroke-width="1"/>
+  <text x="130" y="500" text-anchor="middle" font-size="11" fill="#f472b6" font-weight="600">env.reset()</text>
+  <text x="130" y="516" text-anchor="middle" font-size="9" fill="#94a3b8">초기 상태 생성</text>
+
+  <line x1="195" y1="502" x2="230" y2="502" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <rect x="235" y="480" width="150" height="45" rx="8" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+  <text x="310" y="500" text-anchor="middle" font-size="11" fill="#4ade80" font-weight="600">get_oracle_action()</text>
+  <text x="310" y="516" text-anchor="middle" font-size="9" fill="#94a3b8">시범 정책 (waypoint)</text>
+
+  <line x1="385" y1="502" x2="415" y2="502" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <rect x="420" y="480" width="130" height="45" rx="8" fill="#1e293b" stroke="#fb923c" stroke-width="1"/>
+  <text x="485" y="500" text-anchor="middle" font-size="11" fill="#fb923c" font-weight="600">env.step(action)</text>
+  <text x="485" y="516" text-anchor="middle" font-size="9" fill="#94a3b8">물리 시뮬 + 판정</text>
+
+  <line x1="550" y1="502" x2="585" y2="502" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <rect x="590" y="480" width="100" height="45" rx="8" fill="#1e293b" stroke="#fbbf24" stroke-width="1"/>
+  <text x="640" y="500" text-anchor="middle" font-size="11" fill="#fbbf24" font-weight="600">obs, reward</text>
+  <text x="640" y="516" text-anchor="middle" font-size="9" fill="#94a3b8">관측 + 보상</text>
+
+  <line x1="690" y1="502" x2="720" y2="502" stroke="#94a3b8" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <rect x="725" y="480" width="110" height="45" rx="8" fill="#1e293b" stroke="#f472b6" stroke-width="1"/>
+  <text x="780" y="500" text-anchor="middle" font-size="11" fill="#f472b6" font-weight="600">done?</text>
+  <text x="780" y="516" text-anchor="middle" font-size="9" fill="#94a3b8">성공/실패/타임아웃</text>
+
+  <!-- Loop arrow -->
+  <path d="M780,525 C780,555 310,555 310,525" fill="none" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrB)"/>
+  <text x="545" y="555" text-anchor="middle" font-size="10" fill="#38bdf8">loop until done</text>
+
+  <!-- Return observation structure -->
+  <rect x="60" y="540" width="250" height="35" rx="6" fill="#0c1222" stroke="#475569" stroke-width="1"/>
+  <text x="75" y="562" font-size="9.5" fill="#94a3b8" font-family="monospace">obs = {observation, achieved_goal, desired_goal}</text>
+</svg>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>핵심 개념 해설</h2>
+
+<h3>1. PSM (Patient Side Manipulator)</h3>
+<div class="card">
+  <p>
+    수술 로봇의 <strong>팔</strong>입니다. da Vinci에서 환자 쪽에서 수술 도구를 움직이는 매니퓰레이터죠.
+    SurRoL에서는 dVRK(da Vinci Research Kit)의 PSM을 URDF로 모델링했습니다.
+  </p>
+  <table>
+    <tr><th>속성</th><th>값</th><th>의미</th></tr>
+    <tr><td>DoF</td><td>6 (RRPRRR)</td><td>회전-회전-직진-회전-회전-회전. 3번째가 삽입축(prismatic)</td></tr>
+    <tr><td>Gripper</td><td>links 6, 7</td><td>양쪽 jaw가 독립 제어됨 (열기/닫기)</td></tr>
+    <tr><td>RCM</td><td>link 13</td><td>Remote Center of Motion &mdash; 트로카 삽입점 고정 구속</td></tr>
+    <tr><td>ACTION_SIZE</td><td>5</td><td>(dx, dy, dz, dyaw, gripper_open_close)</td></tr>
+    <tr><td>SCALING</td><td>5.0</td><td>충돌 안정성을 위해 스케일업 (NeedlePick)</td></tr>
+  </table>
+
+  <div class="callout warn">
+    <div class="callout-title">STARK과의 차이</div>
+    STARK은 와이어 풀리 + 35:1 기어 구동입니다. dVRK PSM과 관절 구조는 유사하지만,
+    구동 방식(케이블 vs 기어)과 D-H 파라미터가 다릅니다. AI 정책의 <em>실시간 추론 속도</em>를
+    검증하는 데는 차이가 없지만, 힘 제어나 컴플라이언스 관련 검증에서는 STARK 고유 모델이 필요합니다.
+  </div>
+</div>
+
+<h3>2. ECM (Endoscope Camera Manipulator)</h3>
+<div class="card">
+  <p>
+    수술 시야를 제공하는 <strong>내시경 카메라 팔</strong>입니다. 4-DoF (RRPR)로,
+    SurRoL에서는 카메라 위치/방향 제어와 렌더링을 담당합니다.
+    ECM 관련 Task(ActiveTrack, StaticTrack, Reach 등)는 카메라 자동 추적 AI를 검증하는 용도입니다.
+  </p>
+</div>
+
+<h3>3. RCM (Remote Center of Motion)</h3>
+<div class="card">
+  <p>
+    수술 로봇의 핵심 안전 구속 조건입니다. 트로카(포트)를 통해 환자 체내에 삽입된 로봇 팔이
+    <strong>삽입점을 중심으로만 회전</strong>할 수 있도록 기구학적으로 구속합니다.
+    이 구속이 깨지면 복벽에 과도한 힘이 가해져 위험합니다.
+  </p>
+  <p>
+    SurRoL에서는 <code>RCM_LINK_INDEX = 13</code>으로 이 가상 피벗 포인트를 정의합니다.
+    STARK도 동일한 RCM 개념을 사용하며, 이것이 수술 로봇과 산업용 로봇의 가장 큰 차이점입니다.
+  </p>
+</div>
+
+<h3>4. Oracle Policy (시범 정책)</h3>
+<div class="card">
+  <p>
+    각 Task 클래스에 내장된 <code>get_oracle_action(obs)</code> 메서드입니다.
+    <strong>미리 정의된 waypoint 시퀀스</strong>를 따라가며 100% 성공하는 "정답" 행동을 생성합니다.
+  </p>
+  <p>
+    이것이 중요한 이유: AI 정책(ACT 등)을 학습시키려면 <strong>시범 데이터(demonstrations)</strong>가 필요합니다.
+    Oracle이 생성한 시범을 모방학습(Behavior Cloning)의 학습 데이터로 사용합니다.
+  </p>
+  <div class="code-block">
+    <span class="cm"># Feasibility Study에서의 사용 패턴</span><br>
+    <span class="kw">for</span> episode <span class="kw">in</span> range(50):<br>
+    &nbsp;&nbsp;obs = env.<span class="fn">reset</span>()<br>
+    &nbsp;&nbsp;<span class="kw">while not</span> done:<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;action = env.<span class="fn">get_oracle_action</span>(obs)&nbsp;&nbsp;<span class="cm"># 정답 행동</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;obs, reward, done, info = env.<span class="fn">step</span>(action)<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;demos.<span class="fn">append</span>((obs, action))&nbsp;&nbsp;<span class="cm"># 학습 데이터로 저장</span>
+  </div>
+</div>
+
+<h3>5. Task (수술 과제)</h3>
+<div class="card">
+  <p>Feasibility Study에서 사용한 4개 Task입니다. 모두 수술 기본기에 해당합니다.</p>
+  <table>
+    <tr><th>Task</th><th>설명</th><th>난이도</th><th>로봇</th></tr>
+    <tr>
+      <td style="color:var(--green)">NeedlePick</td>
+      <td>트레이 위의 바늘을 집어서 목표 높이까지 들어올리기</td>
+      <td>중</td>
+      <td>PSM1 (단팔)</td>
+    </tr>
+    <tr>
+      <td style="color:var(--green)">PegTransfer</td>
+      <td>페그 보드의 링을 집어 반대편 페그로 옮기기</td>
+      <td>중</td>
+      <td>PSM1 (단팔)</td>
+    </tr>
+    <tr>
+      <td style="color:var(--green)">GauzeRetrieve</td>
+      <td>수술 거즈를 집어 지정 위치로 옮기기</td>
+      <td>하</td>
+      <td>PSM1 (단팔)</td>
+    </tr>
+    <tr>
+      <td style="color:var(--green)">NeedleRegrasp</td>
+      <td>한 팔에서 다른 팔로 바늘을 전달 (bimanual)</td>
+      <td>상</td>
+      <td>PSM1 + PSM2 (양팔)</td>
+    </tr>
+  </table>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>Feasibility Study에서의 역할</h2>
+
+<div class="card">
+  <p>
+    SurRoL은 이 Feasibility Study의 <strong>토대(foundation)</strong>입니다. 단독으로 평가되는 것이 아니라,
+    다른 모든 AI 항목의 <strong>테스트 환경</strong>을 제공합니다.
+  </p>
+
+  <table>
+    <tr><th>항목</th><th>SurRoL 활용 방식</th></tr>
+    <tr><td>ACT 정책 (#3, #4)</td><td>Oracle로 시범 수집 → SurRoL 환경에서 rollout 평가</td></tr>
+    <tr><td>CBF 안전 필터 (#2)</td><td>SurRoL 장면의 장애물 좌표로 CBF 구속조건 생성</td></tr>
+    <tr><td>YOLOv8 (#1)</td><td>SurRoL 렌더링 이미지로 학습/추론 벤치마크</td></tr>
+    <tr><td>Conformal Prediction (#6)</td><td>SurRoL NeedlePick 100 episode 궤적 데이터 사용</td></tr>
+    <tr><td>RAIL E2E (#13)</td><td>SurRoL을 Perception→Policy→Safety 전체 파이프라인으로 통합</td></tr>
+  </table>
+</div>
+
+<div class="callout">
+  <div class="callout-title">핵심 정리</div>
+  SurRoL = <strong>OpenAI Gym</strong>(AI 인터페이스) + <strong>PyBullet</strong>(물리엔진) + <strong>dVRK</strong>(수술 로봇 모델).<br>
+  AI 정책에게 수술 로봇은 "action 5차원 → observation + reward 반환"하는 Gym 환경일 뿐입니다.<br>
+  이 추상화 덕분에 로봇의 물리적 세부사항을 몰라도 AI 알고리즘을 개발·검증할 수 있습니다.
+</div>
+
+
+<!-- ============================================================ -->
+<h2>#1-1이 검증한 것과 검증하지 않은 것</h2>
+
+<div class="card">
+  <p>
+    <strong>#1-1은 "테스트베드가 작동하는가"를 확인</strong>한 것이지,
+    "AI가 학습에 성공했는가"를 확인한 것이 아닙니다.
+  </p>
+  <table>
+    <tr><th style="width:50%">검증한 것 (#1-1 범위)</th><th style="width:50%">검증하지 않은 것 (다른 항목)</th></tr>
+    <tr>
+      <td>
+        SurRoL 시뮬레이터 정상 구동<br>
+        Oracle이 waypoint대로 task 완수<br>
+        이미지/궤적 데이터 수집 가능 여부<br>
+        YOLOv8 추론 속도 (9.1ms/109FPS)
+      </td>
+      <td>
+        AI 정책의 학습 성공/실패 → <strong>#3 ACT, #4 DAgger</strong><br>
+        비전 기반 인식 정확도 → <strong>#5 SAM2, #7 DINOv2</strong><br>
+        안전 필터 작동 → <strong>#2 CBF</strong><br>
+        전체 파이프라인 통합 → <strong>#13 RAIL</strong>
+      </td>
+    </tr>
+  </table>
+
+  <h3>Oracle ≠ AI</h3>
+  <p>녹화 영상에서 보여준 성공적인 NeedlePick은 <strong>Oracle policy</strong>입니다.</p>
+  <div class="arch-container" style="padding:1rem">
+  <svg viewBox="0 0 800 180" width="800" height="180" xmlns="http://www.w3.org/2000/svg">
+    <!-- Oracle -->
+    <rect x="20" y="20" width="220" height="60" rx="10" fill="#1e293b" stroke="#4ade80" stroke-width="1.5"/>
+    <text x="130" y="45" text-anchor="middle" font-size="12" fill="#4ade80" font-weight="700">Oracle Policy</text>
+    <text x="130" y="63" text-anchor="middle" font-size="9" fill="#94a3b8">hard-coded waypoint script</text>
+    <text x="130" y="100" text-anchor="middle" font-size="11" fill="#4ade80" font-weight="600">100% success (trivial)</text>
+    <text x="130" y="116" text-anchor="middle" font-size="9" fill="#94a3b8">answers are built into the code</text>
+
+    <!-- Arrow -->
+    <line x1="260" y1="50" x2="340" y2="50" stroke="#94a3b8" stroke-width="1.5"/>
+    <text x="300" y="40" text-anchor="middle" font-size="9" fill="#94a3b8">demo data</text>
+    <text x="300" y="68" text-anchor="middle" font-size="9" fill="#94a3b8">(state, action)</text>
+
+    <!-- ACT -->
+    <rect x="360" y="20" width="220" height="60" rx="10" fill="#1e293b" stroke="#818cf8" stroke-width="1.5"/>
+    <text x="470" y="45" text-anchor="middle" font-size="12" fill="#818cf8" font-weight="700">ACT (AI Policy)</text>
+    <text x="470" y="63" text-anchor="middle" font-size="9" fill="#94a3b8">Transformer, learned params</text>
+    <text x="470" y="100" text-anchor="middle" font-size="11" fill="#f87171" font-weight="600">0~5% success (failed)</text>
+    <text x="470" y="116" text-anchor="middle" font-size="9" fill="#94a3b8">bimodal gripper + sparse reward</text>
+
+    <!-- This study scope -->
+    <rect x="10" y="135" width="240" height="30" rx="6" fill="rgba(74,222,128,0.1)" stroke="#4ade80" stroke-width="1" stroke-dasharray="4,2"/>
+    <text x="130" y="155" text-anchor="middle" font-size="10" fill="#4ade80" font-weight="600">#1-1 scope: testbed works</text>
+
+    <rect x="350" y="135" width="240" height="30" rx="6" fill="rgba(129,140,248,0.1)" stroke="#818cf8" stroke-width="1" stroke-dasharray="4,2"/>
+    <text x="470" y="155" text-anchor="middle" font-size="10" fill="#818cf8" font-weight="600">#3~4 scope: AI learns?</text>
+  </svg>
+  </div>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>SurRoL의 역할 범위 — 무엇이고, 무엇이 아닌가</h2>
+
+<div class="card">
+  <h3>SurRoL의 본질</h3>
+  <p>
+    SurRoL은 <strong>AI 정책을 학습시키기 위한 인터페이스(Gym)</strong>와
+    <strong>단순화된 수술 환경</strong>을 제공하는 시뮬레이터입니다.
+    물리적·환경적 요소는 학습 가능성 검증을 위해 의도적으로 단순화했습니다.
+  </p>
+
+  <div class="arch-container">
+  <svg viewBox="0 0 860 400" width="860" height="400" xmlns="http://www.w3.org/2000/svg">
+    <!-- SurRoL boundary -->
+    <rect x="150" y="120" width="560" height="260" rx="16" fill="rgba(74,222,128,0.06)" stroke="#4ade80" stroke-width="2"/>
+    <text x="430" y="150" text-anchor="middle" font-size="14" fill="#4ade80" font-weight="700">SurRoL (Gym Environment)</text>
+
+    <!-- Simplified internals -->
+    <rect x="180" y="170" width="150" height="60" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+    <text x="255" y="195" text-anchor="middle" font-size="11" fill="#94a3b8" font-weight="600">Kinematics</text>
+    <text x="255" y="213" text-anchor="middle" font-size="9" fill="#64748b">POSITION_CONTROL</text>
+
+    <rect x="350" y="170" width="150" height="60" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+    <text x="425" y="195" text-anchor="middle" font-size="11" fill="#94a3b8" font-weight="600">Object Physics</text>
+    <text x="425" y="213" text-anchor="middle" font-size="9" fill="#64748b">gravity + collision</text>
+
+    <rect x="520" y="170" width="160" height="60" rx="8" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+    <text x="600" y="195" text-anchor="middle" font-size="11" fill="#94a3b8" font-weight="600">Rendering</text>
+    <text x="600" y="213" text-anchor="middle" font-size="9" fill="#64748b">TinyRenderer (basic)</text>
+
+    <!-- Interface line -->
+    <rect x="200" y="260" width="460" height="40" rx="8" fill="#1e293b" stroke="#4ade80" stroke-width="2"/>
+    <text x="430" y="285" text-anchor="middle" font-size="13" fill="#4ade80" font-weight="700">Gym Interface: reset() / step(action) / obs, reward, done</text>
+
+    <!-- Simplified label -->
+    <text x="430" y="340" text-anchor="middle" font-size="10" fill="#64748b">simplified physics, state-based obs (not vision), sparse reward</text>
+    <text x="430" y="358" text-anchor="middle" font-size="10" fill="#64748b">purpose: fast algorithm prototyping, NOT physical fidelity</text>
+
+    <!-- AI Policy OUTSIDE -->
+    <rect x="200" y="20" width="460" height="70" rx="12" fill="#1e293b" stroke="#818cf8" stroke-width="2"/>
+    <text x="430" y="48" text-anchor="middle" font-size="14" fill="#818cf8" font-weight="700">AI Policy (ACT, RL, Flow Matching, VLA, ...)</text>
+    <text x="430" y="68" text-anchor="middle" font-size="10" fill="#94a3b8">network architecture, loss function, optimizer, training loop — ALL outside SurRoL</text>
+
+    <!-- Arrows -->
+    <line x1="350" y1="90" x2="350" y2="118" stroke="#38bdf8" stroke-width="2"/>
+    <text x="310" y="110" font-size="10" fill="#38bdf8" font-weight="600">action [5D]</text>
+    <line x1="510" y1="118" x2="510" y2="90" stroke="#4ade80" stroke-width="2"/>
+    <text x="530" y="110" font-size="10" fill="#4ade80" font-weight="600">obs [19D]</text>
+
+    <!-- Outside labels -->
+    <text x="50" y="55" font-size="11" fill="#818cf8" font-weight="600">SurRoL</text>
+    <text x="50" y="72" font-size="11" fill="#818cf8" font-weight="600">OUTSIDE</text>
+    <rect x="30" y="40" width="100" height="40" rx="6" fill="none" stroke="#818cf8" stroke-width="1" stroke-dasharray="4,2"/>
+
+    <text x="770" y="200" font-size="11" fill="#4ade80" font-weight="600">SurRoL</text>
+    <text x="770" y="217" font-size="11" fill="#4ade80" font-weight="600">INSIDE</text>
+    <rect x="750" y="185" width="90" height="40" rx="6" fill="none" stroke="#4ade80" stroke-width="1" stroke-dasharray="4,2"/>
+  </svg>
+  </div>
+
+  <h3>SurRoL 안과 밖의 경계</h3>
+  <table>
+    <tr><th style="width:15%">구분</th><th style="width:42%">SurRoL 안 (환경)</th><th style="width:43%">SurRoL 밖 (연구자 영역)</th></tr>
+    <tr>
+      <td style="color:var(--green); font-weight:600">담당</td>
+      <td>
+        로봇 기구학 (FK/IK)<br>
+        오브젝트 물리 (낙하, 충돌)<br>
+        카메라 렌더링<br>
+        obs/reward/done 생성<br>
+        Oracle 시범 제공
+      </td>
+      <td>
+        정책 네트워크 구조 (MLP, Transformer, CVAE, ...)<br>
+        손실 함수 (MSE, ELBO, flow matching, ...)<br>
+        학습 알고리즘 (BC, PPO, SAC, DAgger, ...)<br>
+        학습률, 배치 크기, 에폭 수<br>
+        평가 메트릭 설계
+      </td>
+    </tr>
+    <tr>
+      <td style="color:var(--orange); font-weight:600">인터페이스</td>
+      <td colspan="2" style="text-align:center">
+        <code>env = NeedlePick()</code><br>
+        <code>obs = env.reset()</code><br>
+        <code>obs, reward, done, info = env.step(action)</code><br>
+        <strong>이 3줄만 지키면 어떤 AI 알고리즘이든 연결 가능</strong>
+      </td>
+    </tr>
+    <tr>
+      <td style="color:var(--pink); font-weight:600">단순화된 것</td>
+      <td>
+        로봇 동역학 없음 (kinematics-only)<br>
+        obs가 state-based (vision 아님)<br>
+        obs에 Oracle 치트 포함 (waypoint)<br>
+        sparse reward (0 or -1)<br>
+        macOS에서 조명/텍스처 제한
+      </td>
+      <td>
+        이 단순화를 감안하고 결과를 해석해야 함<br>
+        실제 배포 시 obs pipeline 재설계 필요<br>
+        힘 제어/컴플라이언스 검증은 별도 시뮬레이터 필요
+      </td>
+    </tr>
+  </table>
+</div>
+
+<div class="card">
+  <h3>현재 obs의 한계와 발전 방향</h3>
+  <table>
+    <tr><th style="width:25%">단계</th><th>obs 구성</th><th>특징</th></tr>
+    <tr>
+      <td style="color:var(--pink)">SurRoL 현재<br><span class="dim">state-based</span></td>
+      <td>19D 숫자 벡터<br>(PyBullet 좌표 직접 읽기 + Oracle 치트)</td>
+      <td>가장 쉬움. 비전 불필요. 알고리즘 프로토타이핑 용도</td>
+    </tr>
+    <tr>
+      <td style="color:var(--orange)">중간 단계<br><span class="dim">vision-augmented</span></td>
+      <td>robot state 7D (encoder) + camera RGB<br>→ YOLO/SAM2로 object 위치 추출</td>
+      <td>비전 파이프라인 포함. 치트 제거. SurRoL 렌더러 사용 가능</td>
+    </tr>
+    <tr>
+      <td style="color:var(--green)">최종 목표<br><span class="dim">end-to-end VLA</span></td>
+      <td>robot state 7D + camera RGB<br>→ VLA가 이미지에서 직접 action 출력</td>
+      <td>object detection, grasp planning 모두 네트워크 내부에서 처리.<br>
+        π0 (Feasibility #11)가 이 구조</td>
+    </tr>
+  </table>
+
+  <div class="callout">
+    <div class="callout-title">요약</div>
+    <strong>SurRoL = 학습용 인터페이스 + 단순화된 환경.</strong><br>
+    AI 정책의 구조·학습 규칙·파라미터는 전부 SurRoL 밖의 영역이며,
+    Gym 인터페이스(<code>reset</code>, <code>step</code>)만 지키면 어떤 알고리즘이든 연결할 수 있습니다.<br>
+    SurRoL이 제공하는 것은 "이 action을 넣으면 이런 obs와 reward가 나온다"는 환경 응답뿐이고,
+    그 응답을 어떻게 해석하고 학습에 쓸지는 온전히 연구자의 몫입니다.
+  </div>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>파일 구조 매핑</h2>
+<div class="code-block">
+SurRoL/<br>
+├── surrol/<br>
+│&nbsp;&nbsp;├── <span class="cls">gym/</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;├── surrol_env.py&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># L1: PyBullet 연결, 카메라, render()</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;└── surrol_goalenv.py&nbsp;&nbsp;&nbsp;<span class="cm"># L2: Goal-conditioned 환경</span><br>
+│&nbsp;&nbsp;├── <span class="cls">robots/</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;├── arm.py&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 로봇 팔 베이스 (URDF, D-H, FK/IK)</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;├── psm.py&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># PSM: 6-DoF + Gripper</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;└── ecm.py&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># ECM: 4-DoF 카메라</span><br>
+│&nbsp;&nbsp;├── <span class="cls">tasks/</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;├── psm_env.py&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># PSM 단팔 환경 (Task 공통)</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;├── needle_pick.py&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 바늘 집기</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;├── peg_transfer.py&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 링 옮기기</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;├── gauze_retrieve.py&nbsp;&nbsp;&nbsp;<span class="cm"># 거즈 회수</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;├── needle_regrasp_bimanual.py <span class="cm"># 양팔 바늘 전달</span><br>
+│&nbsp;&nbsp;│&nbsp;&nbsp;└── ecm_*.py&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># ECM 카메라 제어 Tasks</span><br>
+│&nbsp;&nbsp;├── <span class="cls">assets/</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># URDF 모델, 메시, 텍스처</span><br>
+│&nbsp;&nbsp;└── <span class="cls">utils/</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># PyBullet 헬퍼, 운동학 유틸</span><br>
+</div>
+
+<!-- ============================================================ -->
+<!-- PART 2: 실용 가이드 -->
+<!-- ============================================================ -->
+
+<div style="margin-top:3rem; padding-top:2rem; border-top:2px solid var(--accent);">
+  <h1 style="font-size:1.6rem;">Part 2 &mdash; 실용 가이드</h1>
+  <p class="subtitle" style="margin-bottom:1.5rem;">개발자/연구자 관점에서 SurRoL을 수정·확장·시각화하는 방법</p>
+</div>
+
+<!-- ============================================================ -->
+<h2>입력 / 출력 / 학습 대상</h2>
+
+<p>SurRoL 환경을 AI 모델 관점에서 보면, 명확한 입출력 구조가 있습니다.</p>
+
+<div class="arch-container">
+<svg viewBox="0 0 900 340" width="900" height="340" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="a1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1,1 L7,4 L1,7" fill="none" stroke="#38bdf8" stroke-width="1.5"/>
+    </marker>
+    <marker id="a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1,1 L7,4 L1,7" fill="none" stroke="#4ade80" stroke-width="1.5"/>
+    </marker>
+    <marker id="a3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M1,1 L7,4 L1,7" fill="none" stroke="#fb923c" stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <!-- AI Model box -->
+  <rect x="330" y="20" width="240" height="80" rx="12" fill="#1e293b" stroke="#818cf8" stroke-width="2"/>
+  <text x="450" y="50" text-anchor="middle" font-size="14" fill="#818cf8" font-weight="700">AI Policy (ACT, RL, ...)</text>
+  <text x="450" y="72" text-anchor="middle" font-size="11" fill="#94a3b8">학습 대상: state → action 매핑</text>
+
+  <!-- SurRoL Env box -->
+  <rect x="280" y="160" width="340" height="80" rx="12" fill="#1e293b" stroke="#4ade80" stroke-width="2"/>
+  <text x="450" y="190" text-anchor="middle" font-size="14" fill="#4ade80" font-weight="700">SurRoL Environment</text>
+  <text x="450" y="212" text-anchor="middle" font-size="11" fill="#94a3b8">env.step(action) → (obs, reward, done, info)</text>
+
+  <!-- Action arrow (down) -->
+  <line x1="380" y1="100" x2="380" y2="155" stroke="#38bdf8" stroke-width="2" marker-end="url(#a1)"/>
+  <rect x="280" y="110" width="90" height="28" rx="6" fill="#0c1222" stroke="#38bdf8" stroke-width="1"/>
+  <text x="325" y="129" text-anchor="middle" font-size="11" fill="#38bdf8" font-weight="600">action [5D]</text>
+
+  <!-- Obs arrow (up) -->
+  <line x1="520" y1="155" x2="520" y2="100" stroke="#4ade80" stroke-width="2" marker-end="url(#a2)"/>
+  <rect x="530" y="110" width="80" height="28" rx="6" fill="#0c1222" stroke="#4ade80" stroke-width="1"/>
+  <text x="570" y="129" text-anchor="middle" font-size="11" fill="#4ade80" font-weight="600">obs [19D]</text>
+
+  <!-- Reward arrow (up, right side) -->
+  <line x1="600" y1="190" x2="700" y2="60" stroke="#fb923c" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#a3)"/>
+  <rect x="640" y="100" width="100" height="28" rx="6" fill="#0c1222" stroke="#fb923c" stroke-width="1"/>
+  <text x="690" y="119" text-anchor="middle" font-size="11" fill="#fb923c" font-weight="600">reward {0,-1}</text>
+
+  <!-- Input detail -->
+  <rect x="30" y="120" width="220" height="140" rx="10" fill="#0c1222" stroke="#38bdf8" stroke-width="1"/>
+  <text x="45" y="142" font-size="11" fill="#38bdf8" font-weight="700">INPUT: action [5D]</text>
+  <text x="45" y="163" font-size="10" fill="#94a3b8" font-family="monospace">[0] dx&nbsp;&nbsp;&nbsp;&nbsp; [-1, +1]</text>
+  <text x="45" y="179" font-size="10" fill="#94a3b8" font-family="monospace">[1] dy&nbsp;&nbsp;&nbsp;&nbsp; [-1, +1]</text>
+  <text x="45" y="195" font-size="10" fill="#94a3b8" font-family="monospace">[2] dz&nbsp;&nbsp;&nbsp;&nbsp; [-1, +1]</text>
+  <text x="45" y="211" font-size="10" fill="#94a3b8" font-family="monospace">[3] dyaw&nbsp;&nbsp; [-1, +1]</text>
+  <text x="45" y="227" font-size="10" fill="#fb923c" font-family="monospace">[4] gripper [-1, +1]</text>
+  <text x="45" y="248" font-size="9" fill="#64748b">실제 이동량: action × 0.01 × SCALING</text>
+
+  <!-- Output detail -->
+  <rect x="650" y="150" width="230" height="180" rx="10" fill="#0c1222" stroke="#4ade80" stroke-width="1"/>
+  <text x="665" y="172" font-size="11" fill="#4ade80" font-weight="700">OUTPUT: obs [19D]</text>
+  <text x="665" y="194" font-size="10" fill="#4ade80" font-family="monospace">[ 0: 3] tip XYZ position</text>
+  <text x="665" y="210" font-size="10" fill="#4ade80" font-family="monospace">[ 3: 6] tip euler angles</text>
+  <text x="665" y="226" font-size="10" fill="#4ade80" font-family="monospace">[ 6: 7] jaw angle</text>
+  <text x="665" y="246" font-size="10" fill="#38bdf8" font-family="monospace">[ 7:10] object XYZ</text>
+  <text x="665" y="262" font-size="10" fill="#f87171" font-family="monospace">[10:13] relative pos !</text>
+  <text x="665" y="282" font-size="10" fill="#f87171" font-family="monospace">[13:16] waypoint XYZ !!</text>
+  <text x="665" y="298" font-size="10" fill="#f87171" font-family="monospace">[16:19] waypoint euler !!</text>
+  <text x="665" y="318" font-size="9" fill="#f87171">! = redundant, !! = sim-only cheat</text>
+</svg>
+</div>
+
+<!-- ============================================================ -->
+<h3>Action 5D: 실제로는 "방향 + ON/OFF" 패턴</h3>
+<div class="card">
+  <p>
+    Action은 [-1, +1] 연속값으로 <em>정의</em>되어 있지만,
+    Oracle이 실제로 출력하는 값은 <strong>거의 이산적</strong>입니다:
+  </p>
+  <table>
+    <tr><th>차원</th><th>정의</th><th>Oracle 실제 출력</th><th>패턴</th></tr>
+    <tr>
+      <td><code>dx, dy</code></td>
+      <td>[-1, +1] 연속</td>
+      <td>대부분 ±0.7 (최대) 또는 ≈0</td>
+      <td>최대속도로 이동하거나, 아예 안 움직임</td>
+    </tr>
+    <tr>
+      <td><code>dz</code></td>
+      <td>[-1, +1] 연속</td>
+      <td>-0.7 (하강) 또는 +0.7 (상승)</td>
+      <td><strong>Bang-bang 제어</strong> &mdash; 중간값 거의 없음</td>
+    </tr>
+    <tr>
+      <td><code>dyaw</code></td>
+      <td>[-1, +1] 연속</td>
+      <td>좁은 범위, 빠르게 0 수렴</td>
+      <td>초기 정렬 후 거의 불변</td>
+    </tr>
+    <tr>
+      <td style="color:var(--pink)"><code>gripper</code></td>
+      <td>[-1, +1] 연속</td>
+      <td><strong>+0.5 (열기) 또는 -0.5 (닫기)</strong></td>
+      <td>완전한 <strong>bimodal</strong> &mdash; BC 실패의 핵심 원인</td>
+    </tr>
+  </table>
+  <p>
+    이것은 Oracle이 <strong>waypoint 추종기</strong>이기 때문입니다.
+    목표까지 "최대 속도로 직진 → 도착하면 정지"하는 bang-bang 제어를 하므로,
+    연속 action 공간임에도 불구하고 출력은 사실상 방향(±) + ON/OFF입니다.
+  </p>
+  <div class="callout warn">
+    <div class="callout-title">BC (Behavior Cloning) 학습에 미치는 영향</div>
+    Gripper가 bimodal이라는 것은, BC가 MSE로 학습할 때 +0.5와 -0.5의 <strong>평균인 0</strong>을
+    예측하게 된다는 의미입니다 &mdash; 즉 "그리퍼를 반쯤 열어둠". 이것이
+    ACT의 0~5% rollout 성공률의 직접적 원인입니다.
+    CVAE나 Flow Matching이 이 문제를 해결하려는 시도입니다 (multi-modal action 분포 학습).
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h3>Obs 19D 비판적 분석: 시뮬레이션 치트 vs 실제 로봇</h3>
+<div class="card">
+  <p>19D observation을 <strong>정보 출처</strong>별로 분류하면, 설계의 한계가 드러납니다:</p>
+
+  <div class="arch-container">
+  <svg viewBox="0 0 860 320" width="860" height="320" xmlns="http://www.w3.org/2000/svg">
+    <!-- Physical (green) -->
+    <rect x="20" y="30" width="260" height="190" rx="10" fill="rgba(74,222,128,0.08)" stroke="#4ade80" stroke-width="1.5"/>
+    <text x="150" y="55" text-anchor="middle" font-size="12" fill="#4ade80" font-weight="700">PHYSICAL STATE (sensor)</text>
+    <text x="150" y="72" text-anchor="middle" font-size="9" fill="#94a3b8">joint encoder + FK</text>
+
+    <rect x="35" y="85" width="230" height="24" rx="4" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+    <text x="45" y="102" font-size="10" fill="#4ade80" font-family="monospace">[0:3] tip XYZ &mdash; FK(joint angles)</text>
+    <rect x="35" y="115" width="230" height="24" rx="4" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+    <text x="45" y="132" font-size="10" fill="#4ade80" font-family="monospace">[3:6] tip euler &mdash; FK(joint angles)</text>
+    <rect x="35" y="145" width="230" height="24" rx="4" fill="#1e293b" stroke="#4ade80" stroke-width="1"/>
+    <text x="45" y="162" font-size="10" fill="#4ade80" font-family="monospace">[6:7] jaw angle &mdash; encoder</text>
+
+    <text x="150" y="195" text-anchor="middle" font-size="10" fill="#4ade80" font-weight="600">STARK: joint encoder 7ch</text>
+    <text x="150" y="210" text-anchor="middle" font-size="9" fill="#94a3b8">real sensor data</text>
+
+    <!-- Vision (blue) -->
+    <rect x="300" y="30" width="240" height="130" rx="10" fill="rgba(56,189,248,0.08)" stroke="#38bdf8" stroke-width="1.5"/>
+    <text x="420" y="55" text-anchor="middle" font-size="12" fill="#38bdf8" font-weight="700">VISION STATE (camera)</text>
+    <text x="420" y="72" text-anchor="middle" font-size="9" fill="#94a3b8">YOLO / SAM2 / DINOv2</text>
+
+    <rect x="315" y="85" width="210" height="24" rx="4" fill="#1e293b" stroke="#38bdf8" stroke-width="1"/>
+    <text x="325" y="102" font-size="10" fill="#38bdf8" font-family="monospace">[7:10] object XYZ</text>
+
+    <text x="420" y="140" text-anchor="middle" font-size="10" fill="#38bdf8" font-weight="600">STARK: camera + vision AI</text>
+    <text x="420" y="155" text-anchor="middle" font-size="9" fill="#94a3b8">need real vision pipeline</text>
+
+    <!-- Cheat (red) -->
+    <rect x="560" y="30" width="280" height="280" rx="10" fill="rgba(248,113,113,0.08)" stroke="#f87171" stroke-width="2" stroke-dasharray="6,3"/>
+    <text x="700" y="55" text-anchor="middle" font-size="12" fill="#f87171" font-weight="700">SIM-ONLY CHEAT</text>
+    <text x="700" y="72" text-anchor="middle" font-size="9" fill="#94a3b8">real robot: NOT available</text>
+
+    <rect x="575" y="85" width="250" height="24" rx="4" fill="#1e293b" stroke="#f87171" stroke-width="1"/>
+    <text x="585" y="102" font-size="10" fill="#f87171" font-family="monospace">[10:13] relative pos (redundant)</text>
+    <rect x="575" y="115" width="250" height="24" rx="4" fill="#1e293b" stroke="#f87171" stroke-width="1.5"/>
+    <text x="585" y="132" font-size="10" fill="#f87171" font-family="monospace">[13:16] waypoint XYZ (oracle)</text>
+    <rect x="575" y="145" width="250" height="24" rx="4" fill="#1e293b" stroke="#f87171" stroke-width="1.5"/>
+    <text x="585" y="162" font-size="10" fill="#f87171" font-family="monospace">[16:19] waypoint euler (oracle)</text>
+
+    <text x="700" y="198" text-anchor="middle" font-size="10" fill="#f87171" font-weight="600">Problem #1: Redundant</text>
+    <text x="700" y="214" text-anchor="middle" font-size="9" fill="#94a3b8">relative_pos = obj_pos - tip_pos</text>
+    <text x="700" y="228" text-anchor="middle" font-size="9" fill="#94a3b8">network can compute subtraction itself</text>
+
+    <text x="700" y="253" text-anchor="middle" font-size="10" fill="#f87171" font-weight="600">Problem #2: Oracle Leak</text>
+    <text x="700" y="269" text-anchor="middle" font-size="9" fill="#94a3b8">waypoint = "where to grasp the needle"</text>
+    <text x="700" y="283" text-anchor="middle" font-size="9" fill="#94a3b8">This is the ANSWER given as INPUT.</text>
+    <text x="700" y="300" text-anchor="middle" font-size="9" fill="#94a3b8">Real robot must figure this out by itself.</text>
+  </svg>
+  </div>
+
+  <h3>왜 이렇게 설계했을까?</h3>
+  <p>
+    SurRoL의 목적은 <strong>"수술 로봇 RL/IL 알고리즘의 학습 가능성을 빠르게 검증"</strong>하는 것입니다.
+    실제 로봇 배포가 아니라 연구용 벤치마크이므로, 의도적으로 학습 난이도를 낮춘 것입니다:
+  </p>
+  <table>
+    <tr><th>치트 항목</th><th>넣은 이유</th><th>실제 로봇에서의 대안</th></tr>
+    <tr>
+      <td style="color:var(--pink)"><code>relative_pos</code></td>
+      <td>네트워크가 "뺄셈" 연산을 직접 학습하지 않아도 되게 함.
+        작은 네트워크에서 수렴 속도 향상</td>
+      <td>불필요 &mdash; 정책 네트워크가 직접 계산하면 됨. 삭제 가능</td>
+    </tr>
+    <tr>
+      <td style="color:var(--pink)"><code>waypoint_pos</code></td>
+      <td>바늘의 <strong>파지 지점(link1)</strong> 좌표를 직접 제공.
+        "어디를 잡아야 하는가"를 알려주는 것 &mdash; 사실상 Oracle 지식 유출</td>
+      <td><strong>Grasp Pose Estimation</strong>: 카메라 이미지에서 파지 위치를
+        추정하는 별도 비전 모델 필요 (GraspNet, Contact-GraspNet 등)</td>
+    </tr>
+    <tr>
+      <td style="color:var(--pink)"><code>waypoint_rot</code></td>
+      <td>파지할 때의 접근 각도까지 제공 &mdash;
+        "어떤 방향에서 잡아야 하는가"까지 답을 줌</td>
+      <td>Grasp 각도도 비전에서 추정하거나,
+        정책이 trial-and-error로 학습</td>
+    </tr>
+  </table>
+
+  <div class="callout warn">
+    <div class="callout-title">Feasibility Study 관점에서의 의미</div>
+    <p>
+      이 치트가 <strong>추론 속도 검증에는 영향 없습니다</strong> &mdash;
+      obs가 19D든 10D든 Transformer의 추론 시간은 거의 동일합니다.
+    </p>
+    <p>
+      하지만 <strong>STARK 실제 배포 시에는 observation pipeline을 완전히 재설계</strong>해야 합니다:
+    </p>
+    <ol style="margin:0.5rem 0 0 1.2rem; color:var(--text-dim)">
+      <li>joint encoder → FK 로 robot state [0:7] 생성 (동일)</li>
+      <li>카메라 + YOLO/SAM2 → object detection [7:10] 대체</li>
+      <li>GraspNet 등 → waypoint [13:19] 를 비전 기반으로 추정하거나, 정책 자체가 end-to-end로 학습</li>
+      <li>relative_pos [10:13] → 삭제 (불필요)</li>
+    </ol>
+  </div>
+
+  <h3>실제 STARK 배포 시 obs 재설계안</h3>
+  <table>
+    <tr>
+      <th style="width:40%">SurRoL (현재, 시뮬 전용)</th>
+      <th style="width:10%; text-align:center">&rarr;</th>
+      <th style="width:50%">STARK (배포 목표)</th>
+    </tr>
+    <tr>
+      <td><code>[0:7]</code> tip pose + jaw<br><span class="dim">PyBullet 직접 읽기</span></td>
+      <td style="text-align:center; color:var(--green)">유지</td>
+      <td>joint encoder 7ch → FK 계산<br><span class="dim">동일 구조, 데이터 소스만 변경</span></td>
+    </tr>
+    <tr>
+      <td><code>[7:10]</code> object XYZ<br><span class="dim">PyBullet 직접 읽기</span></td>
+      <td style="text-align:center; color:var(--orange)">대체</td>
+      <td>ECM 카메라 → YOLO/SAM2 → 3D pose estimation<br><span class="dim">stereo vision or depth camera 필요</span></td>
+    </tr>
+    <tr>
+      <td><code>[10:13]</code> relative pos<br><span class="dim">obj - tip 뺄셈</span></td>
+      <td style="text-align:center; color:var(--pink)">삭제</td>
+      <td>불필요. 네트워크가 직접 계산</td>
+    </tr>
+    <tr>
+      <td><code>[13:19]</code> waypoint pos + rot<br><span class="dim">Oracle 내부 지식</span></td>
+      <td style="text-align:center; color:var(--pink)">삭제 or 대체</td>
+      <td><strong>Option A</strong>: End-to-end 학습 (VLA처럼 카메라→action 직결)<br>
+        <strong>Option B</strong>: Grasp pose estimation 모델 추가</td>
+    </tr>
+  </table>
+</div>
+
+<div class="card">
+  <h3>학습 대상은 무엇인가?</h3>
+  <table>
+    <tr><th>학습 방식</th><th>학습 대상</th><th>학습 데이터</th><th>손실 함수</th></tr>
+    <tr>
+      <td style="color:var(--accent)">Behavior Cloning (ACT)</td>
+      <td>state → action 매핑 (정책 네트워크)</td>
+      <td>Oracle 시범 (state, action) 쌍</td>
+      <td>MSE: ||predicted_action - oracle_action||²</td>
+    </tr>
+    <tr>
+      <td style="color:var(--green)">Reinforcement Learning</td>
+      <td>state → action 매핑 (정책 + 가치 네트워크)</td>
+      <td>환경 상호작용에서 수집한 (s, a, r, s')</td>
+      <td>보상 최대화 (sparse: 성공=0, 실패=-1)</td>
+    </tr>
+    <tr>
+      <td style="color:var(--orange)">Flow Matching</td>
+      <td>noise → action 복원하는 벡터장</td>
+      <td>Oracle 시범 action 분포</td>
+      <td>||predicted_velocity - target_velocity||²</td>
+    </tr>
+  </table>
+
+  <div class="callout">
+    <div class="callout-title">핵심 포인트</div>
+    SurRoL에서 <strong>"학습"이란 곧 state→action 매핑을 배우는 것</strong>입니다.
+    로봇의 현재 상태(19D)를 보고 다음에 취할 행동(5D)을 예측하는 함수를 만드는 것이
+    모든 AI 정책의 공통 목표입니다.
+  </div>
+</div>
+
+<h3>보상 구조 (Reward)</h3>
+<div class="card">
+  <p>SurRoL은 <strong>sparse reward</strong>를 사용합니다:</p>
+  <div class="code-block">
+    <span class="cm"># psm_env.py:84</span><br>
+    <span class="kw">def</span> <span class="fn">compute_reward</span>(self, achieved_goal, desired_goal, info):<br>
+    &nbsp;&nbsp;<span class="cm"># 성공하면 0, 실패하면 -1</span><br>
+    &nbsp;&nbsp;<span class="kw">return</span> self._is_success(achieved_goal, desired_goal) - <span class="str">1.0</span><br><br>
+    <span class="kw">def</span> <span class="fn">_is_success</span>(self, achieved_goal, desired_goal):<br>
+    &nbsp;&nbsp;d = goal_distance(achieved_goal, desired_goal)<br>
+    &nbsp;&nbsp;<span class="kw">return</span> (d &lt; self.distance_threshold)&nbsp;&nbsp;<span class="cm"># 0.005 × SCALING</span>
+  </div>
+  <div class="callout warn">
+    <div class="callout-title">Sparse Reward의 문제</div>
+    "성공/실패" 이진 신호만 있고 중간 단계 보상이 없습니다.
+    이것이 RL 학습을 극도로 어렵게 만듭니다.
+    Feasibility Study에서 ACT(BC)가 0~5% 성공률을 보인 근본 원인이기도 합니다.
+    &mdash; 모방학습은 보상이 아니라 시범 데이터에 의존하지만,
+    gripper의 bimodal 특성이 BC에서 분포 편이를 일으킵니다.
+  </div>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>로봇 모델 변경 가이드</h2>
+
+<p>STARK이나 다른 수술 로봇으로 교체하려면 아래 파일들을 수정합니다.</p>
+
+<div class="card">
+  <h3>Step 1: URDF 준비</h3>
+  <div class="code-block">
+    SurRoL/surrol/assets/<br>
+    &nbsp;&nbsp;├── psm/psm.urdf&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># &larr; 이 파일을 STARK URDF로 교체</span><br>
+    &nbsp;&nbsp;├── psm/*.stl&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 링크별 메시 파일</span><br>
+    &nbsp;&nbsp;└── needle/*.urdf&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 수술 도구/오브젝트 URDF</span>
+  </div>
+  <p>URDF에 정의해야 할 것: 링크 이름, 관절 타입(R/P), 관절 한계, 충돌/시각 메시.</p>
+
+  <div class="callout warn">
+    <div class="callout-title">SurRoL은 Kinematics-only 시뮬레이터</div>
+    <p>
+      로봇 제어에 <code>p.POSITION_CONTROL</code>(위치 제어)을 사용합니다.
+      "목표 관절 각도를 지정하면 PyBullet이 즉시 그 위치로 이동"시키는 방식으로,
+      <strong>관성·질량·마찰·토크를 전혀 사용하지 않습니다.</strong>
+    </p>
+    <div class="code-block">
+      <span class="cm"># arm.py:147 — 실제 제어 코드</span><br>
+      p.setJointMotorControlArray(<br>
+      &nbsp;&nbsp;self.body, self.joints,<br>
+      &nbsp;&nbsp;p.<span class="fn">POSITION_CONTROL</span>,&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># ← kinematics only</span><br>
+      &nbsp;&nbsp;targetPositions=joint_positions,<br>
+      &nbsp;&nbsp;targetVelocities=[0.] * len(...)&nbsp;<span class="cm"># 속도 제어도 안 함</span><br>
+      )
+    </div>
+    <p>결과적으로:</p>
+    <table>
+      <tr><th>사용함</th><th>사용 안 함</th></tr>
+      <tr>
+        <td>
+          링크 구조 (parent-child)<br>
+          관절 타입 (R/P)<br>
+          관절 한계 (upper/lower)<br>
+          D-H 파라미터 (FK/IK)<br>
+          시각 메시 (렌더링)<br>
+          충돌 메시 (접촉 감지)
+        </td>
+        <td style="color:var(--pink)">
+          질량 (mass) <span class="dim">&mdash; 로봇에 불필요</span><br>
+          관성 텐서 (inertia) <span class="dim">&mdash; 로봇에 불필요</span><br>
+          마찰 계수 (friction) <span class="dim">&mdash; 로봇에 불필요</span><br>
+          감쇠 (damping) <span class="dim">&mdash; 로봇에 불필요</span><br>
+          토크 한계 <span class="dim">&mdash; 로봇에 불필요</span><br>
+          속도/가속도 <span class="dim">&mdash; obs에도 없음</span>
+        </td>
+      </tr>
+    </table>
+    <p>
+      <code>setGravity(0,0,-9.81)</code>은 설정되어 있지만, 이건 <strong>오브젝트(바늘, 거즈)의 낙하</strong>에만
+      영향을 줍니다. 로봇 팔 자체는 중력의 영향을 받지 않습니다.
+    </p>
+    <p>
+      URDF에 질량/관성 값이 들어있긴 하지만, <strong>로봇 제어 관점에서는 완전히 무시됩니다.</strong>
+      오브젝트 URDF의 질량만 충돌·낙하 시뮬레이션에 의미가 있습니다.
+    </p>
+    <p style="color:var(--pink); font-weight:600; margin-bottom:0">
+      STARK에서 힘 제어, 컴플라이언스, 충돌 반력 등을 검증하려면
+      <code>TORQUE_CONTROL</code> 모드 + 정확한 동역학 파라미터가 필요합니다.
+      SurRoL로는 불가능합니다.
+    </p>
+  </div>
+
+  <h3>Step 2: D-H 파라미터 및 관절 한계 수정</h3>
+  <p>파일: <code>SurRoL/surrol/robots/psm.py</code></p>
+  <div class="code-block">
+    <span class="cm"># ── 변경할 상수들 ──</span><br><br>
+    <span class="kw">class</span> <span class="cls">Psm</span>(Arm):<br>
+    &nbsp;&nbsp;URDF_PATH = <span class="str">'assets/psm/psm.urdf'</span>&nbsp;&nbsp;<span class="cm"># STARK URDF 경로로 변경</span><br>
+    &nbsp;&nbsp;DoF = <span class="str">6</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># STARK 관절 수</span><br>
+    &nbsp;&nbsp;JOINT_TYPES = (<span class="str">'R','R','P','R','R','R'</span>)&nbsp;<span class="cm"># 관절 타입</span><br>
+    &nbsp;&nbsp;EEF_LINK_INDEX = <span class="str">5</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># End-Effector 링크 번호</span><br>
+    &nbsp;&nbsp;TIP_LINK_INDEX = <span class="str">8</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># Tool Tip 링크 번호</span><br>
+    &nbsp;&nbsp;RCM_LINK_INDEX = <span class="str">13</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># RCM 링크 번호</span><br><br>
+    &nbsp;&nbsp;<span class="cm"># D-H Parameters &mdash; STARK 값으로 교체</span><br>
+    &nbsp;&nbsp;A &nbsp;&nbsp;&nbsp;= np.array([<span class="str">0.0, 0.0, 0.0, 0.0, 0.0, 0.0091</span>])<br>
+    &nbsp;&nbsp;ALPHA = np.array([<span class="str">π/2, -π/2, π/2, 0, -π/2, -π/2</span>])<br>
+    &nbsp;&nbsp;D &nbsp;&nbsp;&nbsp;= np.array([<span class="str">0.0, 0.0, -0.4318, 0.4162, 0.0, 0.0</span>])<br>
+    &nbsp;&nbsp;THETA = np.array([<span class="str">π/2, -π/2, 0, 0, -π/2, -π/2</span>])<br><br>
+    <span class="cm"># Joint Limits</span><br>
+    TOOL_JOINT_LIMIT = {<br>
+    &nbsp;&nbsp;<span class="str">'lower'</span>: np.deg2rad([<span class="str">-91, -53, 0, -260, -80, -80, -20</span>]),<br>
+    &nbsp;&nbsp;<span class="str">'upper'</span>: np.deg2rad([<span class="str"> 91,  53, 240, 260,  80,  80,  80</span>]),<br>
+    }
+  </div>
+
+  <h3>Step 3: Task 환경 조정</h3>
+  <p>파일: <code>SurRoL/surrol/tasks/psm_env.py</code></p>
+  <div class="code-block">
+    <span class="kw">class</span> <span class="cls">PsmEnv</span>(SurRoLGoalEnv):<br>
+    &nbsp;&nbsp;ACTION_SIZE = <span class="str">5</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># STARK 입력 차원에 맞게</span><br>
+    &nbsp;&nbsp;DISTANCE_THRESHOLD = <span class="str">0.005</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 성공 판정 거리 (m)</span><br>
+    &nbsp;&nbsp;POSE_PSM1 = ((<span class="str">0.05, 0.24, 0.85</span>), ...)&nbsp;<span class="cm"># 로봇 초기 위치</span><br>
+    &nbsp;&nbsp;WORKSPACE_LIMITS1 = ((&hellip;), (&hellip;), (&hellip;))&nbsp;<span class="cm"># XYZ 작업 공간 범위</span><br>
+    &nbsp;&nbsp;SCALING = <span class="str">1.</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 스케일 팩터 (충돌 안정성)</span>
+  </div>
+</div>
+
+<div class="callout">
+  <div class="callout-title">최소 변경 체크리스트</div>
+  <ol style="margin:0.5rem 0 0 1.2rem; color:var(--text-dim)">
+    <li><code>assets/</code>에 URDF + mesh 파일 배치</li>
+    <li><code>psm.py</code>에서 D-H 파라미터, 관절 한계, 링크 인덱스 수정</li>
+    <li><code>psm_env.py</code>에서 초기 자세, 작업 공간 범위 수정</li>
+    <li>필요하면 <code>needle_pick.py</code> 등 Task에서 SCALING, WORKSPACE_LIMITS 오버라이드</li>
+  </ol>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>시뮬레이션 파라미터 튜닝 가이드</h2>
+
+<div class="card">
+  <table>
+    <tr><th>파라미터</th><th>위치</th><th>기본값</th><th>효과</th></tr>
+    <tr>
+      <td style="color:var(--accent)"><strong>SCALING</strong></td>
+      <td>각 Task 클래스</td>
+      <td>1.0 (NeedlePick: 5.0)</td>
+      <td>전체 장면 스케일. 크게 할수록 충돌이 안정적이나 좌표 해석 주의</td>
+    </tr>
+    <tr>
+      <td style="color:var(--green)"><strong>ACTION_SIZE</strong></td>
+      <td><code>psm_env.py</code></td>
+      <td>5 (dx,dy,dz,dyaw,grip)</td>
+      <td>action 차원. pitch 제어 추가 시 6으로 확장 가능</td>
+    </tr>
+    <tr>
+      <td style="color:var(--orange)"><strong>ACTION_MODE</strong></td>
+      <td><code>psm_env.py</code></td>
+      <td>'yaw'</td>
+      <td>'yaw' 또는 'pitch'. action[3]이 제어하는 회전축</td>
+    </tr>
+    <tr>
+      <td style="color:var(--yellow)"><strong>DISTANCE_THRESHOLD</strong></td>
+      <td><code>psm_env.py</code></td>
+      <td>0.005</td>
+      <td>성공 판정 거리 (m). 작을수록 정밀한 도달 필요</td>
+    </tr>
+    <tr>
+      <td style="color:var(--pink)"><strong>WORKSPACE_LIMITS</strong></td>
+      <td>각 Task 클래스</td>
+      <td>((0.50,0.60), (-0.05,0.05), (0.68,0.75))</td>
+      <td>EEF 이동 가능 범위. clip되므로 범위 밖으로 못 나감</td>
+    </tr>
+    <tr>
+      <td style="color:var(--accent2)"><strong>action scaling</strong></td>
+      <td><code>_set_action()</code></td>
+      <td>position: ×0.01×SCALING<br>yaw: ×30°</td>
+      <td>action[-1,+1] → 실제 이동량 변환 계수. 정밀도/속도 트레이드오프</td>
+    </tr>
+  </table>
+
+  <h3>물리 엔진 파라미터</h3>
+  <table>
+    <tr><th>파라미터</th><th>위치</th><th>기본값</th><th>효과</th></tr>
+    <tr>
+      <td><strong>timeStep</strong></td>
+      <td><code>surrol_env.py</code> (PyBullet)</td>
+      <td>1/240 s</td>
+      <td>물리 시뮬레이션 스텝 간격. 작을수록 정확하나 느림</td>
+    </tr>
+    <tr>
+      <td><strong>numSubSteps</strong></td>
+      <td>PyBullet 설정</td>
+      <td>-</td>
+      <td>step당 내부 반복 횟수. 충돌 안정성 향상</td>
+    </tr>
+    <tr>
+      <td><strong>solverIterations</strong></td>
+      <td>PyBullet 설정</td>
+      <td>50</td>
+      <td>구속 조건 해석 반복. 높이면 관절/접촉이 더 정확</td>
+    </tr>
+    <tr>
+      <td><strong>jaw open angle</strong></td>
+      <td><code>psm_env.py:218</code></td>
+      <td>40°</td>
+      <td>그리퍼 열림 각도. 오브젝트 크기에 맞게 조정</td>
+    </tr>
+  </table>
+
+  <h3>카메라 파라미터</h3>
+  <table>
+    <tr><th>파라미터</th><th>위치</th><th>기본값</th><th>효과</th></tr>
+    <tr>
+      <td><strong>cameraTarget</strong></td>
+      <td><code>psm_env.py:68</code></td>
+      <td>(-0.05×S, 0, 0.375×S)</td>
+      <td>카메라가 바라보는 초점. 장면 중심으로 설정</td>
+    </tr>
+    <tr>
+      <td><strong>distance</strong></td>
+      <td><code>psm_env.py:69</code></td>
+      <td>0.81 × SCALING</td>
+      <td>카메라-초점 거리. 클수록 멀리서 촬영</td>
+    </tr>
+    <tr>
+      <td><strong>yaw, pitch</strong></td>
+      <td><code>psm_env.py:70-71</code></td>
+      <td>90°, -30°</td>
+      <td>카메라 방위각. yaw=90은 정면, pitch=-30은 위에서 비스듬히</td>
+    </tr>
+    <tr>
+      <td><strong>FOV</strong></td>
+      <td><code>surrol_env.py:58</code></td>
+      <td>45°</td>
+      <td>시야각. 클수록 광각, 작을수록 망원</td>
+    </tr>
+    <tr>
+      <td><strong>RENDER_WIDTH/HEIGHT</strong></td>
+      <td><code>surrol_env.py:17-18</code></td>
+      <td>640 × 480</td>
+      <td>렌더링 해상도. 비전 모델 입력 크기에 맞춤</td>
+    </tr>
+  </table>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>시뮬레이션 시각화 및 녹화</h2>
+
+<div class="card">
+  <h3>방법 1: GUI 모드로 실시간 관찰</h3>
+  <p>PyBullet의 GUI 모드를 활성화하면 실시간으로 시뮬레이션을 볼 수 있습니다.</p>
+  <div class="code-block">
+    <span class="cm"># render_mode='human'으로 환경 생성</span><br>
+    env = NeedlePick(<span class="str">render_mode='human'</span>)<br><br>
+    <span class="cm"># 또는 SurRoLEnv.__init__에서 직접 설정</span><br>
+    <span class="cm"># p.connect(p.GUI)  → 3D 뷰어 창이 열림</span><br>
+    <span class="cm"># p.connect(p.DIRECT)  → headless (기본값)</span>
+  </div>
+  <div class="callout warn">
+    <div class="callout-title">macOS 제약</div>
+    macOS에서는 EGL 렌더러를 사용할 수 없어 <code>p.ER_TINY_RENDERER</code>를 사용합니다.
+    GUI 모드는 작동하지만, headless 렌더링의 조명/그림자가 제한적입니다.
+    이것이 렌더링 이미지가 단순해 보이는 이유입니다.
+  </div>
+
+  <h3>방법 2: 프레임 캡처로 영상 녹화</h3>
+  <div class="code-block">
+    <span class="kw">import</span> cv2, pybullet <span class="kw">as</span> p<br><br>
+
+    env = NeedlePick()<br>
+    obs = env.reset()<br>
+    frames = []<br><br>
+
+    <span class="kw">while not</span> done:<br>
+    &nbsp;&nbsp;action = env.get_oracle_action(obs)<br>
+    &nbsp;&nbsp;obs, reward, done, info = env.step(action)<br><br>
+    &nbsp;&nbsp;<span class="cm"># 매 step마다 카메라 이미지 캡처</span><br>
+    &nbsp;&nbsp;_, _, rgb, _, _ = p.getCameraImage(<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="str">640</span>, <span class="str">480</span>,<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;env._view_matrix,&nbsp;&nbsp;<span class="cm"># Task의 카메라 사용!</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;env._proj_matrix,<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;renderer=p.ER_TINY_RENDERER<br>
+    &nbsp;&nbsp;)<br>
+    &nbsp;&nbsp;frame = np.array(rgb, dtype=np.uint8).reshape(<span class="str">480</span>, <span class="str">640</span>, <span class="str">4</span>)[:, :, :<span class="str">3</span>]<br>
+    &nbsp;&nbsp;frames.append(frame)<br><br>
+
+    <span class="cm"># MP4로 저장</span><br>
+    out = cv2.VideoWriter(<span class="str">'episode.mp4'</span>,<br>
+    &nbsp;&nbsp;cv2.VideoWriter_fourcc(*<span class="str">'mp4v'</span>), <span class="str">30</span>, (<span class="str">640</span>, <span class="str">480</span>))<br>
+    <span class="kw">for</span> f <span class="kw">in</span> frames:<br>
+    &nbsp;&nbsp;out.write(cv2.cvtColor(f, cv2.COLOR_RGB2BGR))<br>
+    out.release()
+  </div>
+
+  <h3>방법 3: matplotlib 애니메이션 (궤적)</h3>
+  <div class="code-block">
+    <span class="kw">import</span> matplotlib.pyplot <span class="kw">as</span> plt<br>
+    <span class="kw">from</span> matplotlib.animation <span class="kw">import</span> FuncAnimation<br><br>
+
+    fig = plt.figure()<br>
+    ax = fig.add_subplot(111, projection=<span class="str">'3d'</span>)<br><br>
+
+    <span class="kw">def</span> <span class="fn">update</span>(t):<br>
+    &nbsp;&nbsp;ax.clear()<br>
+    &nbsp;&nbsp;ax.plot(xyz[:t, 0], xyz[:t, 1], xyz[:t, 2], <span class="str">'b-'</span>)<br>
+    &nbsp;&nbsp;ax.scatter(*xyz[t], color=<span class="str">'red'</span>, s=50)<br><br>
+
+    anim = FuncAnimation(fig, update, frames=active_len, interval=<span class="str">100</span>)<br>
+    anim.save(<span class="str">'trajectory.gif'</span>, writer=<span class="str">'pillow'</span>)
+  </div>
+
+  <h3>방법 4: 깊이맵 / 세그멘테이션 캡처</h3>
+  <div class="code-block">
+    <span class="cm"># getCameraImage는 RGB 외에 depth, segmentation도 반환</span><br>
+    _, _, rgb, depth, segmentation = p.getCameraImage(<br>
+    &nbsp;&nbsp;640, 480, view_mat, proj_mat,<br>
+    &nbsp;&nbsp;renderer=p.ER_TINY_RENDERER<br>
+    )<br><br>
+    <span class="cm"># depth: float buffer → 실제 거리 변환</span><br>
+    near, far = <span class="str">0.1</span>, <span class="str">100.0</span><br>
+    depth_real = far * near / (far - (far - near) * depth)<br><br>
+    <span class="cm"># segmentation: 각 픽셀이 어떤 body_id에 속하는지</span><br>
+    <span class="cm"># 값이 body_id이므로 로봇(1), 바늘(2) 등을 마스킹 가능</span>
+  </div>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>새 Task 추가 가이드</h2>
+
+<div class="card">
+  <p>STARK 전용 수술 Task를 만들려면 기존 Task를 상속하여 확장합니다.</p>
+  <div class="code-block">
+    <span class="cm"># tasks/stark_suturing.py (예시)</span><br><br>
+    <span class="kw">from</span> surrol.tasks.psm_env <span class="kw">import</span> PsmEnv<br><br>
+
+    <span class="kw">class</span> <span class="cls">StarkSuturing</span>(PsmEnv):<br>
+    &nbsp;&nbsp;WORKSPACE_LIMITS = ((.50,.60), (-.05,.05), (.68,.75))<br>
+    &nbsp;&nbsp;SCALING = <span class="str">5.</span><br><br>
+
+    &nbsp;&nbsp;<span class="kw">def</span> <span class="fn">_env_setup</span>(self):<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;super()._env_setup()<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 1. 오브젝트 로드 (봉합용 조직, 바늘, 실)</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;self.tissue_id = p.loadURDF(<span class="str">'tissue.urdf'</span>, ...)<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;self.obj_ids[<span class="str">'rigid'</span>].append(self.tissue_id)<br><br>
+
+    &nbsp;&nbsp;<span class="kw">def</span> <span class="fn">_sample_goal</span>(self):<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 2. 목표 위치 정의 (봉합 완료 위치)</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="kw">return</span> np.array([<span class="str">target_x, target_y, target_z</span>])<br><br>
+
+    &nbsp;&nbsp;<span class="kw">def</span> <span class="fn">_sample_goal_callback</span>(self):<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 3. Oracle waypoint 시퀀스 정의</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;self._waypoints = [<span class="str">approach, insert, pull, tie</span>]<br><br>
+
+    &nbsp;&nbsp;<span class="kw">def</span> <span class="fn">get_oracle_action</span>(self, obs):<br>
+    &nbsp;&nbsp;&nbsp;&nbsp;<span class="cm"># 4. waypoint 기반 정답 행동 생성</span><br>
+    &nbsp;&nbsp;&nbsp;&nbsp;...
+  </div>
+
+  <p>구현해야 할 메서드 4개:</p>
+  <table>
+    <tr><th>메서드</th><th>역할</th></tr>
+    <tr><td><code>_env_setup()</code></td><td>오브젝트 URDF 로드, 초기 배치</td></tr>
+    <tr><td><code>_sample_goal()</code></td><td>에피소드마다 랜덤 목표 생성</td></tr>
+    <tr><td><code>_sample_goal_callback()</code></td><td>waypoint 시퀀스 정의 (Oracle용)</td></tr>
+    <tr><td><code>get_oracle_action(obs)</code></td><td>현재 상태에서 정답 행동 반환</td></tr>
+  </table>
+</div>
+
+
+<!-- ============================================================ -->
+<h2>트러블슈팅 체크리스트</h2>
+
+<div class="card">
+  <table>
+    <tr><th>증상</th><th>원인</th><th>해결</th></tr>
+    <tr>
+      <td>렌더링이 체커보드만 보임</td>
+      <td>카메라 파라미터가 SCALING을 미반영</td>
+      <td>cameraTarget, distance에 SCALING을 곱했는지 확인</td>
+    </tr>
+    <tr>
+      <td>그리퍼가 오브젝트를 못 잡음</td>
+      <td>충돌 마진 부족 또는 SCALING 문제</td>
+      <td>SCALING 올리기, contact constraint 확인 (<code>_step_callback</code>)</td>
+    </tr>
+    <tr>
+      <td>IK 수렴 실패 (로봇이 이상한 자세)</td>
+      <td>관절 한계 밖 또는 workspace 범위 오류</td>
+      <td>WORKSPACE_LIMITS, TOOL_JOINT_LIMIT 확인</td>
+    </tr>
+    <tr>
+      <td>numpy 2.x 에러</td>
+      <td>roboticstoolbox와 비호환</td>
+      <td><code>pip install numpy==1.26.4</code></td>
+    </tr>
+    <tr>
+      <td>macOS에서 EGL 에러</td>
+      <td>macOS는 EGL 미지원</td>
+      <td>코드에 이미 분기 처리됨 (무시 가능)</td>
+    </tr>
+    <tr>
+      <td>Oracle 성공률 낮음</td>
+      <td>오브젝트 초기 위치가 workspace 밖</td>
+      <td><code>_sample_goal()</code>의 좌표가 WORKSPACE_LIMITS 내인지 확인</td>
+    </tr>
+  </table>
+</div>
+
+
+<p style="margin-top:2rem; padding-top:1rem; border-top:1px solid var(--border); color:var(--text-dim); font-size:0.85rem;">
+  STARK Physical AI Feasibility Study &mdash; SurRoL Architecture + Practical Guide<br>
+  Generated 2026-03-31
+</p>
+
+</body>
+</html>

@@ -1,0 +1,7 @@
+# SurRoL Surgical Instrument Detection Dataset v2
+path: /Users/jsy/work/AI/feasibility_study/data/surrol_images_v2
+train: images/train
+val: images/val
+
+nc: 2
+names: ['instrument', 'target']
